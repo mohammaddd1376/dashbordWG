@@ -1,0 +1,8 @@
+flask>=2.0.0
+flask-qrcode>=2.0.0
+ifcfg>=0.21
+pytz>=2021.3
+icmplib>=3.0
+apscheduler>=3.9.1
+gunicorn>=20.1.0
+python-dotenv>=0.19.0
