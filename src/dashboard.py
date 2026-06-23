@@ -568,6 +568,9 @@ def get_conf_list():
     """
     conf = []
 
+    # Initialize users table
+    init_users_table()
+
     # Get user accessible configs
     user_id = get_user_id()
     is_admin = session.get('is_admin', False)
@@ -581,6 +584,7 @@ def get_conf_list():
         # Regular user sees only their assigned configurations
         accessible_configs = get_user_configurations(user_id)
     else:
+        # Should not happen if authenticated, but fallback to empty
         accessible_configs = []
 
     for name in all_config_names:
@@ -828,34 +832,37 @@ def init_users_table():
     """
     Create users table if not exists
     """
-    g.cur.execute('''
-        CREATE TABLE IF NOT EXISTS users (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            username VARCHAR UNIQUE NOT NULL,
-            password VARCHAR NOT NULL,
-            created_at BIGINT,
-            is_admin TINYINT DEFAULT 0
-        )
-    ''')
-    g.cur.execute('''
-        CREATE TABLE IF NOT EXISTS user_configurations (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            user_id INTEGER NOT NULL,
-            config_name VARCHAR NOT NULL,
-            FOREIGN KEY (user_id) REFERENCES users(id),
-            UNIQUE(user_id, config_name)
-        )
-    ''')
-    g.db.commit()
-    # Create default admin user if not exists
-    admin_exists = g.cur.execute("SELECT COUNT(*) FROM users WHERE username='admin'").fetchone()[0]
-    if admin_exists == 0:
-        admin_password = hashlib.sha256('admin'.encode()).hexdigest()
-        g.cur.execute(
-            "INSERT INTO users (username, password, created_at, is_admin) VALUES (?, ?, ?, 1)",
-            ('admin', admin_password, int(time.time()))
-        )
+    try:
+        g.cur.execute('''
+            CREATE TABLE IF NOT EXISTS users (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                username VARCHAR UNIQUE NOT NULL,
+                password VARCHAR NOT NULL,
+                created_at BIGINT,
+                is_admin TINYINT DEFAULT 0
+            )
+        ''')
+        g.cur.execute('''
+            CREATE TABLE IF NOT EXISTS user_configurations (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL,
+                config_name VARCHAR NOT NULL,
+                FOREIGN KEY (user_id) REFERENCES users(id),
+                UNIQUE(user_id, config_name)
+            )
+        ''')
         g.db.commit()
+        # Create default admin user if not exists
+        admin_exists = g.cur.execute("SELECT COUNT(*) FROM users WHERE username='admin'").fetchone()[0]
+        if admin_exists == 0:
+            admin_password = hashlib.sha256('admin'.encode()).hexdigest()
+            g.cur.execute(
+                "INSERT INTO users (username, password, created_at, is_admin) VALUES (?, ?, ?, 1)",
+                ('admin', admin_password, int(time.time()))
+            )
+            g.db.commit()
+    except Exception as e:
+        print(f"Error initializing users table: {e}")
 
 
 def create_user(username, password, is_admin=0):
@@ -1015,14 +1022,6 @@ def users_page():
     if not session.get('is_admin'):
         return redirect('/')
     return render_template('users.html', conf=get_conf_list())
-    if not session.get('is_admin') and session.get('user_id') != user_id:
-        return jsonify({"status": "error", "msg": "Unauthorized"}), 403
-
-    configs = g.cur.execute(
-        "SELECT config_name FROM user_configurations WHERE user_id=?",
-        (user_id,)
-    ).fetchall()
-    return jsonify([c[0] for c in configs])
 
 
 @app.route('/api/users/<int:user_id>/configs', methods=['POST'])
@@ -1355,6 +1354,18 @@ def configuration(config_name):
     @type config_name: str
     @return: Template
     """
+    # Check if user has access to this configuration
+    user_id = get_user_id()
+    is_admin = session.get('is_admin', False)
+
+    if not is_admin and user_id:
+        init_users_table()
+        accessible = g.cur.execute(
+            "SELECT COUNT(*) FROM user_configurations WHERE user_id = ? AND config_name = ?",
+            (user_id, config_name)
+        ).fetchone()[0]
+        if accessible == 0:
+            return redirect('/')
 
     config = get_dashboard_conf()
     conf_data = {
@@ -1367,8 +1378,6 @@ def configuration(config_name):
     else:
         conf_data['checked'] = "checked"
     config_list = get_conf_list()
-    if config_name not in [conf['conf'] for conf in config_list]:
-        return render_template('index.html', conf=get_conf_list())
 
     refresh_interval = int(config.get("Server", "dashboard_refresh_interval"))
     dns_address = config.get("Peers", "peer_global_DNS")
@@ -1376,7 +1385,7 @@ def configuration(config_name):
     peer_mtu = config.get("Peers", "peer_MTU")
     peer_keep_alive = config.get("Peers", "peer_keep_alive")
     config.clear()
-    return render_template('configuration.html', conf=get_conf_list(), conf_data=conf_data,
+    return render_template('configuration.html', conf=config_list, conf_data=conf_data,
                            dashboard_refresh_interval=refresh_interval,
                            DNS=dns_address,
                            endpoint_allowed_ip=allowed_ip,
@@ -1394,6 +1403,19 @@ def get_conf(config_name):
     @type config_name: str
     @return: TODO
     """
+    # Check if user has access to this configuration
+    user_id = get_user_id()
+    is_admin = session.get('is_admin', False)
+
+    if not is_admin and user_id:
+        # Regular user - check if assigned
+        init_users_table()
+        accessible = g.cur.execute(
+            "SELECT COUNT(*) FROM user_configurations WHERE user_id = ? AND config_name = ?",
+            (user_id, config_name)
+        ).fetchone()[0]
+        if accessible == 0:
+            return jsonify({"error": "Access denied"}), 403
 
     config_interface = read_conf_file_interface(config_name)
     search = request.args.get('search')

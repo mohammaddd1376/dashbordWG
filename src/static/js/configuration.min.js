@@ -350,6 +350,11 @@
             url: `/get_config/${conf_name}?search=${encodeURIComponent(searchString)}`,
             headers: {"Content-Type": "application/json"}
         }).done(function (response) {
+            if (response.error) {
+                // Access denied or other error
+                window.location.href = '/';
+                return;
+            }
             removeNoResponding();
             peers = response.peer_data;
             configurationAlert(response);
@@ -365,8 +370,13 @@
             count += 1;
             console.log(`Average ${time / count}ms`);
             $("#peer_loading_time").html(`Peer Loading Time: ${seconds}ms`);
-        }).fail(function () {
-            noResponding();
+        }).fail(function (xhr) {
+            if (xhr.status === 403) {
+                // Access denied - redirect to home
+                window.location.href = '/';
+            } else {
+                noResponding();
+            }
         });
     }
 
