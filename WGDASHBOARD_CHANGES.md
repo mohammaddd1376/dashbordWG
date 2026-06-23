@@ -53,7 +53,7 @@ chmod +x wgd.sh
 ```
 
 ### دسترسی
-- آدرس: `http://your_server_ip:10086`
+- آدرس: `http://your_server_ip:9008`
 - نام کاربری: `admin`
 - رمز عبور: `admin`
 
