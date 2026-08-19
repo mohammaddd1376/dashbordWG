@@ -160,7 +160,7 @@ ifconfig eth0
 ```
 
 ```
-git clone -b v1.0.3 https://github.com/lokidv/WGDashboard.git wgdashboard
+git clone https://github.com/javad-monazzam/wgdashboard.git
 ```
 
    
