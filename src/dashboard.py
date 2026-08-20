@@ -399,15 +399,21 @@ def get_all_peers_data(config_name):
                     "expires_at": None,
                     "volume": 0,
                     "is_connected": 0,
-                    "created_at": time.time()
+                    "created_at": time.time(),
+                    "user_id": None
                 }
                 if "PresharedKey" in conf_peer_data['Peers'][i].keys():
                     new_data["preshared_key"] = conf_peer_data['Peers'][i]["PresharedKey"]
                 sql = f"""
-                INSERT INTO {config_name} 
-                    VALUES (:id, :private_key, :DNS, :endpoint_allowed_ip, :name, :total_receive, :total_sent, 
-                    :total_data, :endpoint, :status, :latest_handshake, :allowed_ip, :cumu_receive, :cumu_sent, 
-                    :cumu_data, :mtu, :keepalive, :remote_endpoint, :preshared_key, :is_enabled, :expires_at, :volume, :is_connected, :created_at);
+                INSERT INTO {config_name}
+                    (id, private_key, DNS, endpoint_allowed_ip, name, total_receive, total_sent,
+                    total_data, endpoint, status, latest_handshake, allowed_ip, cumu_receive, cumu_sent,
+                    cumu_data, mtu, keepalive, remote_endpoint, preshared_key, is_enabled, is_connected,
+                    expires_at, created_at, volume, user_id)
+                    VALUES (:id, :private_key, :DNS, :endpoint_allowed_ip, :name, :total_receive, :total_sent,
+                    :total_data, :endpoint, :status, :latest_handshake, :allowed_ip, :cumu_receive, :cumu_sent,
+                    :cumu_data, :mtu, :keepalive, :remote_endpoint, :preshared_key, :is_enabled, :is_connected,
+                    :expires_at, :created_at, :volume, :user_id);
                 """
                 g.cur.execute(sql, new_data)
         else:
